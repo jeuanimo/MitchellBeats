@@ -11,6 +11,8 @@ media/
 # Node
 node_modules/
 .next/
+.env.local
+*.local
 # macOS
 .DS_Store
 # Logs

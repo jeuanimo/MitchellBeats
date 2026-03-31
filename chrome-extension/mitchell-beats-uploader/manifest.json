@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "Mitchell Beats Uploader",
+  "version": "0.1.0",
+  "description": "Upload beats to Mitchell Beats from your local machine with metadata autofill.",
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Mitchell Beats Uploader"
+  },
+  "background": {
+    "service_worker": "service-worker.js"
+  },
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "http://localhost:8000/*",
+    "https://*.mitchellbeats.com/*"
+  ]
+}

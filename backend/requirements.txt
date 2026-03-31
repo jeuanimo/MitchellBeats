@@ -17,3 +17,4 @@ gunicorn
 whitenoise
 sentry-sdk
 django-extensions
+Pillow

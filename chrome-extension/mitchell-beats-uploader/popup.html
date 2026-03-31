@@ -1,0 +1,98 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mitchell Beats Uploader</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="container">
+      <h1>Mitchell Beats Uploader</h1>
+
+      <section class="card">
+        <h2>Connection</h2>
+        <label>
+          API Base URL
+          <input id="apiBaseUrl" type="text" placeholder="http://localhost:8000/api" />
+        </label>
+        <button id="saveSettingsBtn" class="secondary">Save Settings</button>
+      </section>
+
+      <section class="card">
+        <h2>Authentication</h2>
+        <div id="authStatus" class="muted">Not authenticated</div>
+        <label>
+          Username
+          <input id="username" type="text" autocomplete="username" />
+        </label>
+        <label>
+          Password
+          <input id="password" type="password" autocomplete="current-password" />
+        </label>
+        <div class="row">
+          <button id="loginBtn">Login</button>
+          <button id="logoutBtn" class="secondary">Logout</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Upload Beat</h2>
+
+        <div id="dropZone" class="drop-zone">
+          Drag and drop audio file here
+          <span>or click to choose</span>
+          <input id="audioFile" type="file" accept=".mp3,.wav,.aiff,.flac,.m4a" hidden />
+        </div>
+
+        <div id="selectedFile" class="muted">No file selected</div>
+
+        <label>
+          Title
+          <input id="title" type="text" />
+        </label>
+
+        <div class="row two">
+          <label>
+            BPM
+            <input id="bpm" type="number" min="1" max="400" />
+          </label>
+          <label>
+            Musical Key
+            <input id="musicalKey" type="text" placeholder="C Minor" />
+          </label>
+        </div>
+
+        <div class="row two">
+          <label>
+            Genre
+            <input id="genre" type="text" placeholder="Hip Hop" />
+          </label>
+          <label>
+            Price (USD)
+            <input id="price" type="number" min="0" step="0.01" value="29.99" />
+          </label>
+        </div>
+
+        <label class="inline">
+          <input id="isPublished" type="checkbox" />
+          Publish immediately
+        </label>
+
+        <div class="row">
+          <button id="autofillBtn" class="secondary">Auto-fill from file name</button>
+          <button id="detectBpmBtn" class="secondary">Detect BPM (beta)</button>
+        </div>
+
+        <button id="uploadBtn" class="primary">Upload Beat</button>
+      </section>
+
+      <section class="card">
+        <h2>Status</h2>
+        <pre id="statusLog">Ready.</pre>
+      </section>
+    </main>
+
+    <script src="popup.js"></script>
+  </body>
+</html>
