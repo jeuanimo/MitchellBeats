@@ -53,6 +53,10 @@ INSTALLED_APPS = [
     "apps.daw_projects",
     "apps.admin_dashboard",
     "apps.mobile",
+    "apps.accounts",
+    "apps.catalog",
+    "apps.licenses",
+    "apps.orders",
 ]
 
 MIDDLEWARE = [

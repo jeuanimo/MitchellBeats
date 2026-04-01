@@ -1,278 +1,136 @@
-import { useState, useEffect, useCallback } from "react";
-import { useRouter } from "next/router";
-import Link from "next/link";
-import { beatsApi, Beat, License, LicenseTier } from "../../lib/api";
-import { isLoggedIn } from "../../lib/auth";
+import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 
-const TIER_LABELS: Record<LicenseTier, string> = {
-  basic: "Basic",
-  premium: "Premium",
-  exclusive: "Exclusive",
-};
+import { MvpBeat, mvpApi } from '../../lib/mvpApi';
 
-const TIER_COLORS: Record<LicenseTier, string> = {
-  basic: "#3b82f6",
-  premium: "#8b5cf6",
-  exclusive: "#f59e0b",
-};
-
-// ---------------------------------------------------------------------------
-// Helper: build the success / cancel URLs for a given beat + tier
-// ---------------------------------------------------------------------------
-function buildCheckoutUrls(beatId: number, tier: LicenseTier) {
-  const base = typeof window !== "undefined" ? window.location.origin : "";
-  return {
-    success_url: `${base}/checkout/success?beat_id=${beatId}&license_tier=${tier}&session_id={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${base}/checkout/cancel?beat_id=${beatId}`,
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Sub-component: one beat card
-// ---------------------------------------------------------------------------
-interface BeatCardProps {
-  beat: Beat;
-}
-
-function BeatCard({ beat }: BeatCardProps) {
-  const router = useRouter();
-  const [licenses, setLicenses] = useState<License[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [purchasing, setPurchasing] = useState<LicenseTier | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    beatsApi
-      .getLicenses(beat.id)
-      .then((res) => setLicenses(res.results))
-      .catch(() => {});
-  }, [beat.id]);
-
-  const handleBuy = useCallback(
-    async (tier: LicenseTier) => {
-      if (!isLoggedIn()) {
-        router.push(`/login?next=/beats`);
-        return;
-      }
-
-      setError(null);
-      setPurchasing(tier);
-
-      try {
-        const { success_url, cancel_url } = buildCheckoutUrls(beat.id, tier);
-        const session = await beatsApi.createCheckoutSession({
-          beat_id: beat.id,
-          license_tier: tier,
-          success_url,
-          cancel_url,
-        });
-        // Redirect to Stripe-hosted checkout
-        window.location.href = session.checkout_url;
-      } catch (err: unknown) {
-        const msg =
-          err instanceof Error ? err.message : "Failed to start checkout";
-        setError(msg);
-        setPurchasing(null);
-      }
-    },
-    [beat.id, router]
-  );
-
-  return (
-    <article
-      style={{
-        background: "#1e293b",
-        borderRadius: 12,
-        overflow: "hidden",
-        display: "flex",
-        flexDirection: "column",
-      }}
-    >
-      {/* Cover art */}
-      {beat.cover_art_url ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={beat.cover_art_url}
-          alt={`${beat.title} cover`}
-          style={{ width: "100%", height: 180, objectFit: "cover" }}
-        />
-      ) : (
-        <div
-          style={{
-            width: "100%",
-            height: 180,
-            background: "linear-gradient(135deg, #1d4ed8 0%, #7c3aed 100%)",
-            display: "grid",
-            placeItems: "center",
-            fontSize: "2.5rem",
-          }}
-        >
-          🎵
-        </div>
-      )}
-
-      <div style={{ padding: "1rem", flex: 1, display: "flex", flexDirection: "column", gap: 8 }}>
-        <h2 style={{ margin: 0, fontSize: "1.125rem", color: "#f1f5f9" }}>{beat.title}</h2>
-        <p style={{ margin: 0, fontSize: "0.8125rem", color: "#94a3b8" }}>
-          {beat.owner_username} &middot; {beat.genre} &middot; {beat.bpm} BPM &middot;{" "}
-          {beat.musical_key}
-        </p>
-
-        {error && (
-          <p style={{ margin: 0, fontSize: "0.8125rem", color: "#f87171" }}>{error}</p>
-        )}
-
-        {/* License tier buttons */}
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: "auto", paddingTop: 12 }}>
-          {licenses.length === 0 && (
-            <span style={{ fontSize: "0.8125rem", color: "#64748b" }}>No licenses available</span>
-          )}
-          {licenses.map((lic) => {
-            const tier = lic.tier as LicenseTier;
-            const isBuying = purchasing === tier;
-            return (
-              <button
-                key={lic.id}
-                onClick={() => handleBuy(tier)}
-                disabled={!!purchasing || loading}
-                style={{
-                  padding: "6px 14px",
-                  borderRadius: 6,
-                  border: `1px solid ${TIER_COLORS[tier]}`,
-                  background: isBuying ? TIER_COLORS[tier] : "transparent",
-                  color: isBuying ? "#fff" : TIER_COLORS[tier],
-                  cursor: purchasing ? "not-allowed" : "pointer",
-                  fontSize: "0.8125rem",
-                  fontWeight: 600,
-                  transition: "background 0.15s, color 0.15s",
-                }}
-              >
-                {isBuying ? "Redirecting…" : `${TIER_LABELS[tier]} — $${lic.price}`}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-    </article>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Page
-// ---------------------------------------------------------------------------
 export default function BeatsPage() {
-  const [beats, setBeats] = useState<Beat[]>([]);
+  const [beats, setBeats] = useState<MvpBeat[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [loggedIn, setLoggedIn] = useState(false);
+  const [error, setError] = useState<string>('');
+  const [query, setQuery] = useState('');
+  const [genre, setGenre] = useState('all');
+  const [sort, setSort] = useState('newest');
 
   useEffect(() => {
-    setLoggedIn(isLoggedIn());
-  }, []);
-
-  useEffect(() => {
-    beatsApi
-      .listPublished()
-      .then((res) => setBeats(res.results))
-      .catch(() => setError("Failed to load beats. Is the backend running?"))
+    mvpApi
+      .listBeats()
+      .then((data) => setBeats(data))
+      .catch((err: any) => setError(err?.message || 'Failed to load beats'))
       .finally(() => setLoading(false));
   }, []);
 
+  const genres = useMemo(() => {
+    return Array.from(new Set(beats.map((beat) => beat.genre_name))).sort();
+  }, [beats]);
+
+  const filteredBeats = useMemo(() => {
+    const normalizedQuery = query.trim().toLowerCase();
+
+    const filtered = beats.filter((beat) => {
+      const matchesQuery =
+        !normalizedQuery ||
+        beat.title.toLowerCase().includes(normalizedQuery) ||
+        beat.producer_username.toLowerCase().includes(normalizedQuery) ||
+        beat.genre_name.toLowerCase().includes(normalizedQuery);
+      const matchesGenre = genre === 'all' || beat.genre_name === genre;
+      return matchesQuery && matchesGenre;
+    });
+
+    return filtered.sort((a, b) => {
+      if (sort === 'price-low') return Number(a.price) - Number(b.price);
+      if (sort === 'price-high') return Number(b.price) - Number(a.price);
+      if (sort === 'bpm') return a.bpm - b.bpm;
+      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+    });
+  }, [beats, genre, query, sort]);
+
   return (
-    <div
-      style={{
-        minHeight: "100vh",
-        background: "linear-gradient(135deg, #050816 0%, #111827 100%)",
-        color: "#f9fafb",
-        fontFamily: "Inter, Arial, sans-serif",
-        padding: "2rem",
-      }}
-    >
-      {/* Header */}
-      <header
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          maxWidth: 1200,
-          margin: "0 auto 2rem",
-        }}
-      >
-        <Link href="/" style={{ color: "#60a5fa", textDecoration: "none", fontWeight: 700 }}>
-          Mitchell Beats
-        </Link>
-        <nav style={{ display: "flex", gap: 16, alignItems: "center" }}>
-          {loggedIn ? (
-            <>
-              <Link href="/orders" style={{ color: "#94a3b8", textDecoration: "none", fontSize: "0.875rem" }}>
-                My Orders
-              </Link>
-              <button
-                onClick={() => {
-                  import("../../lib/auth").then((m) => {
-                    m.clearTokens();
-                    window.location.reload();
-                  });
-                }}
-                style={{
-                  background: "transparent",
-                  border: "1px solid #475569",
-                  color: "#94a3b8",
-                  padding: "6px 14px",
-                  borderRadius: 6,
-                  cursor: "pointer",
-                  fontSize: "0.875rem",
-                }}
-              >
-                Log out
-              </button>
-            </>
-          ) : (
-            <Link
-              href="/login?next=/beats"
-              style={{
-                background: "#3b82f6",
-                color: "#fff",
-                padding: "6px 14px",
-                borderRadius: 6,
-                textDecoration: "none",
-                fontSize: "0.875rem",
-                fontWeight: 600,
-              }}
+    <div className="min-h-screen bg-gray-950 text-gray-100">
+      <div className="max-w-6xl mx-auto px-4 py-10">
+        <div className="flex items-center justify-between mb-8">
+          <div>
+            <h1 className="text-3xl font-bold">Beat Catalog</h1>
+            <p className="text-gray-400 mt-1">Browse active beats and purchase a license in one click.</p>
+          </div>
+          <Link href="/beats/upload" className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm">
+            Upload Beat
+          </Link>
+        </div>
+
+        <div className="rounded-2xl border border-gray-800 bg-gray-900/70 p-4 mb-6">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search title, producer, or genre"
+              className="rounded-lg bg-gray-800 border border-gray-700 px-3 py-2 text-sm outline-none focus:border-blue-500"
+            />
+            <select
+              value={genre}
+              onChange={(e) => setGenre(e.target.value)}
+              className="rounded-lg bg-gray-800 border border-gray-700 px-3 py-2 text-sm outline-none focus:border-blue-500"
             >
-              Log in to buy
-            </Link>
-          )}
-        </nav>
-      </header>
+              <option value="all">All genres</option>
+              {genres.map((genreName) => (
+                <option key={genreName} value={genreName}>{genreName}</option>
+              ))}
+            </select>
+            <select
+              value={sort}
+              onChange={(e) => setSort(e.target.value)}
+              className="rounded-lg bg-gray-800 border border-gray-700 px-3 py-2 text-sm outline-none focus:border-blue-500"
+            >
+              <option value="newest">Newest</option>
+              <option value="price-low">Price: Low to High</option>
+              <option value="price-high">Price: High to Low</option>
+              <option value="bpm">BPM</option>
+            </select>
+          </div>
+          <p className="mt-3 text-xs text-gray-400">
+            Showing {filteredBeats.length} of {beats.length} active beats.
+          </p>
+        </div>
 
-      <main style={{ maxWidth: 1200, margin: "0 auto" }}>
-        <h1 style={{ fontSize: "1.75rem", marginBottom: "1.5rem" }}>Browse Beats</h1>
-
-        {loading && (
-          <p style={{ color: "#94a3b8" }}>Loading beats…</p>
-        )}
-
-        {error && (
-          <p style={{ color: "#f87171" }}>{error}</p>
-        )}
+        {loading && <p className="text-gray-400">Loading beats...</p>}
+        {error && <p className="text-red-400">{error}</p>}
 
         {!loading && !error && beats.length === 0 && (
-          <p style={{ color: "#94a3b8" }}>No published beats yet.</p>
+          <div className="rounded-xl border border-gray-800 bg-gray-900 p-8 text-gray-400">
+            No active beats yet.
+          </div>
         )}
 
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))",
-            gap: "1.5rem",
-          }}
-        >
-          {beats.map((beat) => (
-            <BeatCard key={beat.id} beat={beat} />
-          ))}
-        </div>
-      </main>
+        {!loading && !error && beats.length > 0 && filteredBeats.length === 0 && (
+          <div className="rounded-2xl border border-dashed border-gray-700 bg-gray-900 p-10 text-center">
+            <p className="text-4xl mb-3">🔎</p>
+            <p className="text-white font-semibold">No beats match your filters</p>
+            <p className="text-sm text-gray-400 mt-2">Try a different search term or reset the genre filter.</p>
+          </div>
+        )}
+
+        {!loading && !error && filteredBeats.length > 0 && (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {filteredBeats.map((beat) => (
+              <Link
+                key={beat.id}
+                href={`/beats/${beat.slug}`}
+                className="rounded-xl border border-gray-800 bg-gray-900 p-5 hover:border-blue-500/60 hover:-translate-y-0.5 transition"
+              >
+                <div className="mb-4 rounded-lg h-32 bg-gradient-to-br from-blue-900/50 to-purple-900/50 border border-white/10 flex items-center justify-center text-3xl">
+                  🎵
+                </div>
+                <p className="text-lg font-semibold">{beat.title}</p>
+                <p className="text-sm text-gray-400 mt-1">{beat.producer_username}</p>
+                <p className="text-sm text-gray-400 mt-2">{beat.genre_name} · {beat.bpm} BPM · {beat.musical_key}</p>
+                <div className="mt-4 flex items-center justify-between">
+                  <span className="text-blue-400 font-semibold">${Number(beat.price).toFixed(2)}</span>
+                  <span className="text-xs text-gray-500">View details →</span>
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
